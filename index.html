@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!-- saved from url=(0031)file:///D:/CAPE%20AH/index.html -->
+<html lang="id"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PROJECT FAUZAN - QR Scan</title>
+    <script src="./index_files/html5-qrcode"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #121212; color: white; text-align: center; padding: 20px; }
+        #reader { width: 100%; max-width: 450px; margin: auto; border: 4px solid #3498db; border-radius: 15px; overflow: hidden; background: black; }
+        #result { margin-top: 20px; padding: 15px; border-radius: 10px; font-weight: bold; min-height: 50px; transition: 0.3s; max-width: 450px; margin: auto; }
+        .scanning { background: #2c3e50; }
+        .success { background: #27ae60; animation: pulse 1s; }
+        .error { background: #c0392b; }
+        .processing { background: #f39c12; }
+        .controls { margin-top: 15px; display: flex; justify-content: center; gap: 10px; }
+        button { padding: 12px 20px; font-size: 16px; border: none; border-radius: 8px; cursor: pointer; transition: 0.2s; font-weight: bold; }
+        .btn-switch { background-color: #3498db; color: white; }
+        @keyframes pulse { 0% {transform: scale(1);} 50% {transform: scale(1.05);} 100% {transform: scale(1);} }
+    </style>
+</head>
+<body>
+
+    <h2>Scan QR Kehadiran</h2>
+    <div id="reader" style="position: relative;"></div>
+    
+    <div class="controls">
+        <button class="btn-switch" onclick="switchCamera()">🔄 Ganti Kamera</button>
+    </div>
+
+    <div id="result" class="error">❌ Izin Kamera Ditolak / Tidak Ditemukan</div>
+
+    <script>
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxezBuzK4DSZBVnyWfyxppSxElh2SKI3A6LxsOSy1t525FRw3ynFieV0xe0Qn2zX-MP/exec"; 
+        let isProcessing = false;
+        let html5QrCode;
+        let currentFacingMode = "environment"; 
+
+        // Fungsi saat scan berhasil
+        function onScanSuccess(decodedText) {
+            if (isProcessing) return;
+            isProcessing = true;
+            
+            const resultDiv = document.getElementById("result");
+            const dataArray = decodedText.split(",");
+            const payload = { 
+                id: dataArray[0] ? dataArray[0].trim() : "N/A", 
+                nama: dataArray[1] ? dataArray[1].trim() : "Tanpa Nama" 
+            };
+
+            resultDiv.className = "processing";
+            resultDiv.innerHTML = `Mengirim data: ${payload.nama}...`;
+
+            fetch(SCRIPT_URL, {
+                method: "POST",
+                mode: "no-cors",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            })
+            .then(() => {
+                resultDiv.className = "success";
+                resultDiv.innerHTML = `✅ BERHASIL: ${payload.nama} tercatat!`;
+                resetScanner();
+            })
+            .catch(err => {
+                resultDiv.className = "error";
+                resultDiv.innerHTML = "❌ Gagal Terhubung ke Server";
+                resetScanner();
+            });
+        }
+
+        function resetScanner() {
+            setTimeout(() => {
+                if (!isProcessing) return;
+                const resultDiv = document.getElementById("result");
+                resultDiv.className = "scanning";
+                resultDiv.innerHTML = "Siap Memindai...";
+                isProcessing = false;
+            }, 3000);
+        }
+
+        // Fungsi memulai kamera
+        function startCamera(mode) {
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("reader");
+            }
+            
+            const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+            
+            html5QrCode.start({ facingMode: mode }, config, onScanSuccess)
+                .then(() => {
+                    document.getElementById("result").className = "scanning";
+                    document.getElementById("result").innerHTML = "Siap Memindai...";
+                })
+                .catch(err => {
+                    document.getElementById("result").className = "error";
+                    document.getElementById("result").innerHTML = "❌ Izin Kamera Ditolak / Tidak Ditemukan";
+                });
+        }
+
+        // Fungsi ganti kamera
+        async function switchCamera() {
+            if (html5QrCode) {
+                try {
+                    await html5QrCode.stop();
+                    currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
+                    startCamera(currentFacingMode);
+                } catch (err) {
+                    console.error("Gagal stop kamera:", err);
+                }
+            }
+        }
+
+        // Jalankan saat load
+        window.onload = () => startCamera(currentFacingMode);
+
+    </script>
+
+</body></html>
